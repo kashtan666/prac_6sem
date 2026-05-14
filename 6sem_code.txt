@@ -1,0 +1,90 @@
+ПРИЛОЖЕНИЕ А
+Листинг исходного кода программы
+
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import signal
+import time
+
+# Параметры системы
+SAMPLE_RATE = 1000  # Частота дискретизации, Гц
+FREQ_THRESHOLD = 50  # Пороговая частота для аномалий, Гц
+POWER_THRESHOLD = 1e-3  # Порог мощности для аномалий
+WINDOW_SIZE = 256  # Размер окна для спектрограммы
+DURATION = 10  # Длительность сигнала для анализа, сек
+
+def generate_sensor_data(normal=True, anomaly_freq=60):
+    """Эмуляция данных с датчика вибрации"""
+    t = np.linspace(0, DURATION, SAMPLE_RATE * DURATION)
+    if normal:
+        # Нормальный сигнал: низкочастотная вибрация
+        data = 0.2 * np.sin(2 * np.pi * 10 * t) + np.random.normal(0, 0.05, len(t))
+    else:
+        # Аномальный сигнал: добавляем высокочастотную компоненту в середине
+        data = 0.2 * np.sin(2 * np.pi * 10 * t) + np.random.normal(0, 0.05, len(t))
+        anomaly_start = int(len(t) * 0.4)
+        anomaly_end = int(len(t) * 0.6)
+        data[anomaly_start:anomaly_end] += 0.4 * np.sin(2 * np.pi * anomaly_freq * t[anomaly_start:anomaly_end])
+    return t, data
+
+def compute_spectrogram(data):
+    """Вычисление спектрограммы"""
+    freqs, times, Sxx = signal.spectrogram(data, fs=SAMPLE_RATE, nperseg=WINDOW_SIZE, noverlap=WINDOW_SIZE//2)
+    return freqs, times, Sxx
+
+def analyze_spectrogram(freqs, Sxx):
+    """Анализ спектрограммы на наличие аномалий"""
+    # Проверка на высокочастотные компоненты
+    high_freq_mask = freqs > FREQ_THRESHOLD
+    high_freq_power = np.max(Sxx[high_freq_mask, :], axis=0)
+    anomaly_detected = np.any(high_freq_power > POWER_THRESHOLD)
+    return anomaly_detected
+
+def detect_failure(t, data, show_plot=False):
+    """Детектирование неисправности конструкции по спектрограмме"""
+    # Вычисление спектрограммы
+    freqs, times, Sxx = compute_spectrogram(data)
+    
+    # Анализ спектрограммы
+    anomaly_detected = analyze_spectrogram(freqs, Sxx)
+    
+    # Визуализация (опционально)
+    if show_plot:
+        plt.figure(figsize=(10, 6))
+        plt.subplot(2, 1, 1)
+        plt.plot(t, data)
+        plt.title("Вибросигнал")
+        plt.xlabel("Время (с)")
+        plt.ylabel("Амплитуда")
+        
+        plt.subplot(2, 1, 2)
+        plt.pcolormesh(times, freqs, 10 * np.log10(Sxx), shading='gouraud')
+        plt.title("Спектрограмма")
+        plt.xlabel("Время (с)")
+        plt.ylabel("Частота (Гц)")
+        plt.colorbar(label="Мощность (дБ)")
+        plt.tight_layout()
+        plt.savefig("spectrogram.png")
+        plt.close()
+    
+    if anomaly_detected:
+        return "Обнаружена неисправность конструкции!"
+    return "Конструкция в норме."
+
+def main():
+    """Основной цикл программы"""
+    print("Запуск системы детектирования неисправностей конструкции...")
+    while True:
+        # Эмуляция данных (в реальной системе заменить на чтение с датчиков)
+        is_normal = np.random.choice([True, False], p=[0.9, 0.1])  # 10% вероятность аномалии
+        t, sensor_data = generate_sensor_data(normal=is_normal)
+        
+        # Детектирование
+        result = detect_failure(t, sensor_data, show_plot=True)
+        print(f"Статус: {result}")
+        
+        # Задержка для имитации реального времени
+        time.sleep(2)
+
+if __name__ == "__main__":
+    main()
